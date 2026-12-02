@@ -7,23 +7,30 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 from googleapiclient.discovery import build
 
-# Izinkan HTTP hanya saat tes lokal (di server Render otomatis pakai HTTPS)
-if not os.environ.get("RENDER"):
+# Izinkan HTTP hanya saat tes lokal (di server online otomatis pakai HTTPS)
+if not os.environ.get("RENDER") and not os.environ.get("PYTHONANYWHERE_DOMAIN"):
     os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
 
-SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
+# Mencegah error jika Google mengembalikan urutan scope yang sedikit berbeda
+os.environ["OAUTHLIB_RELAX_TOKEN_SCOPE"] = "1"
+
+SCOPES = [
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/userinfo.profile",
+    "https://www.googleapis.com/auth/calendar.events",
+]
 CREDENTIALS_FILE = "credentials.json"
 
 
 def is_configured():
-    """Cek apakah konfigurasi Google OAuth tersedia (via env var server atau file lokal)."""
+    """Cek apakah konfigurasi Google OAuth tersedia."""
     return bool(os.environ.get("GOOGLE_CREDENTIALS_JSON")) or os.path.exists(
         CREDENTIALS_FILE
     )
 
 
 def _create_flow(redirect_uri, state=None, code_verifier=None):
-    """Membuat objek Flow dari Environment Variable (Render) atau file credentials.json (lokal)."""
     env_creds = os.environ.get("GOOGLE_CREDENTIALS_JSON")
     kwargs = {"scopes": SCOPES, "redirect_uri": redirect_uri}
     if state:
@@ -38,7 +45,7 @@ def _create_flow(redirect_uri, state=None, code_verifier=None):
 
 
 def get_credentials():
-    """Membaca token Google milik user yang sedang membuka browser dari Flask session."""
+    """Membaca token Google milik user dari Flask session."""
     token_info = session.get("gcal_token")
     if not token_info:
         return None
@@ -51,18 +58,23 @@ def get_credentials():
     return creds if (creds and creds.valid) else None
 
 
+def get_current_user():
+    """Mengembalikan info user yang sedang login {'email': ..., 'name': ...} atau None."""
+    if not get_credentials():
+        return None
+    return session.get("user")
+
+
 def is_connected():
-    """Cek apakah user di browser ini sudah menghubungkan Google Calendar."""
     return get_credentials() is not None
 
 
-def disconnect():
-    """Memutuskan koneksi Google Calendar untuk user di browser ini."""
-    session.pop("gcal_token", None)
+def logout():
+    """Menghapus sesi login dan token Google user saat ini."""
+    session.clear()
 
 
 def get_auth_url(redirect_uri):
-    """Membuat URL login Google OAuth beserta code_verifier (PKCE)."""
     flow = _create_flow(redirect_uri)
     auth_url, state = flow.authorization_url(
         access_type="offline",
@@ -73,14 +85,22 @@ def get_auth_url(redirect_uri):
 
 
 def save_token_from_callback(authorization_response, redirect_uri, state, code_verifier):
-    """Menukar kode dari Google menjadi token dan menyimpannya di session browser user."""
+    """Menyimpan token dan mengambil email + nama user dari Google."""
     flow = _create_flow(redirect_uri, state=state, code_verifier=code_verifier)
     flow.fetch_token(authorization_response=authorization_response)
-    session["gcal_token"] = json.loads(flow.credentials.to_json())
+    creds = flow.credentials
+    session["gcal_token"] = json.loads(creds.to_json())
+
+    # Ambil info profil (email & nama) untuk memisahkan data per user
+    oauth2_service = build("oauth2", "v2", credentials=creds)
+    user_info = oauth2_service.userinfo().get().execute()
+    session["user"] = {
+        "email": user_info.get("email"),
+        "name": user_info.get("name") or user_info.get("email"),
+    }
 
 
 def _build_event_body(name, price, category, billing_cycle, next_billing_date):
-    """Helper untuk menyusun struktur data event Google Calendar."""
     start_dt = datetime.strptime(next_billing_date, "%Y-%m-%d").date()
     end_dt = start_dt + timedelta(days=1)
     freq = "YEARLY" if billing_cycle == "Tahunan" else "MONTHLY"
@@ -99,8 +119,8 @@ def _build_event_body(name, price, category, billing_cycle, next_billing_date):
         "reminders": {
             "useDefault": False,
             "overrides": [
-                {"method": "popup", "minutes": 3 * 24 * 60},  # Notif HP H-3
-                {"method": "popup", "minutes": 1 * 24 * 60},  # Notif HP H-1
+                {"method": "popup", "minutes": 3 * 24 * 60},
+                {"method": "popup", "minutes": 1 * 24 * 60},
             ],
         },
     }

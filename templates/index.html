@@ -44,23 +44,14 @@
     {% endif %}
   </section>
 
-<!-- Status & Tombol Koneksi Google Calendar -->
-  {% if gcal_configured %}
-    {% if gcal_connected %}
-    <div class="info" style="margin-bottom: 14px; justify-content: space-between;">
-      <span style="display: inline-flex; align-items: center; gap: 8px;">
-        {{ icon('calendar-check', 16) }} Google Calendar terhubung (otomatis sync).
-      </span>
-      <a href="{{ url_for('disconnect_calendar') }}" style="font-weight: 500; text-decoration: underline;">Putuskan</a>
-    </div>
-    {% else %}
-    <a href="{{ url_for('connect_calendar') }}" class="info" style="margin-bottom: 14px; justify-content: space-between; font-weight: 500;">
-      <span style="display: inline-flex; align-items: center; gap: 8px;">
-        {{ icon('calendar-check', 16) }} Hubungkan Google Calendar
-      </span>
-      <span>Sambungkan &rarr;</span>
-    </a>
-    {% endif %}
+<!-- Info Akun & Status Sinkronisasi -->
+  {% if current_user %}
+  <div class="info" style="margin-bottom: 14px; justify-content: space-between;">
+    <span style="display: inline-flex; align-items: center; gap: 8px;">
+      {{ icon('calendar-check', 16) }} {{ current_user.name }} &middot; Calendar aktif
+    </span>
+    <a href="{{ url_for('logout') }}" style="font-weight: 500; text-decoration: underline;">Keluar</a>
+  </div>
   {% endif %}
 
   {% if subscriptions %}
