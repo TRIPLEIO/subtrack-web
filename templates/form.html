@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{% if subscription %}Edit{% else %}Tambah{% endif %} Langganan – SubTrack{% endblock %}
+
+{% block content %}
+{% from "_icons.html" import icon %}
+
+{% set currencies = [('IDR', 'Rupiah'), ('USD', 'Dolar AS'), ('EUR', 'Euro'), ('GBP', 'Poundsterling'), ('CNY', 'Yuan'), ('JPY', 'Yen')] %}
+{% set cur = subscription.currency if (subscription and subscription.currency) else 'IDR' %}
+{% set categories = ['Hiburan', 'Musik', 'Cloud', 'Produktivitas', 'Pendidikan', 'Lainnya'] %}
+{% set is_yearly = subscription and ((subscription.billing_cycle or '')|lower in ['tahunan', 'yearly', 'year', 'annual']) %}
+{% if subscription %}
+  {% set price_val = subscription.price|int if subscription.price == subscription.price|int else subscription.price %}
+{% else %}
+  {% set price_val = '' %}
+{% endif %}
+
+<header class="form-head">
+  <a class="back-link" href="{{ url_for('index') }}">
+    {{ icon('back', 16) }} Kembali
+  </a>
+  <h1 class="form-title">{% if subscription %}Edit Langganan{% else %}Tambah Langganan{% endif %}</h1>
+  <p class="form-sub">Catat sekali. Jangan lewatkan tagihan lagi.</p>
+</header>
+
+<form class="form" method="POST" autocomplete="off"
+      action="{% if subscription %}{{ url_for('edit', sub_id=subscription.id) }}{% else %}{{ url_for('add') }}{% endif %}">
+
+  <div class="form__fields">
+
+    <div class="field">
+      <label for="name">Nama Layanan</label>
+      <input type="text" id="name" name="name" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="Contoh: Netflix" required maxlength="80"
+             value="{{ subscription.name if subscription else '' }}">
+    </div>
+
+    <div class="field">
+      <label for="price_display">Harga / Biaya</label>
+      <div class="money">
+        <select id="currency" name="currency" aria-label="Mata uang">
+          {% for code, label in currencies %}
+          <option value="{{ code }}" data-short="{{ code }}" {% if code == cur %}selected{% endif %}>{{ code }} – {{ label }}</option>
+          {% endfor %}
+        </select>
+        <div class="money__box">
+          <span class="money__sym" id="money-sym">Rp</span>
+          <input type="text" id="price_display" inputmode="decimal" placeholder="0,00" required
+                 autocomplete="off" data-lpignore="true" data-1p-ignore>
+        </div>
+        <input type="hidden" id="price" name="price" value="{{ price_val }}">
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="field__label" id="cycle-label">Siklus Tagihan</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="cycle-label">
+        <label>
+          <input type="radio" name="billing_cycle" value="Bulanan" {% if not is_yearly %}checked{% endif %}>
+          <span>{{ icon('check', 15) }} Bulanan</span>
+        </label>
+        <label>
+          <input type="radio" name="billing_cycle" value="Tahunan" {% if is_yearly %}checked{% endif %}>
+          <span>{{ icon('check', 15) }} Tahunan</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="next_billing_date">Tanggal Tagihan Berikutnya</label>
+      <input type="date" id="next_billing_date" name="next_billing_date" required
+             value="{{ subscription.next_billing_date if subscription else '' }}">
+    </div>
+
+    <div class="field">
+      <label for="category">Kategori</label>
+      <select id="category" name="category" required>
+        {% for c in categories %}
+        <option value="{{ c }}" {% if subscription and subscription.category == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+        {# Pertahankan kategori lama yang tidak ada di daftar standar #}
+        {% if subscription and subscription.category not in categories %}
+        <option value="{{ subscription.category }}" selected>{{ subscription.category }}</option>
+        {% endif %}
+      </select>
+    </div>
+
+    <div class="info">
+      {{ icon('bell', 15) }}
+      <span>Pengingat otomatis H-3 sebelum tagihan berikutnya.</span>
+    </div>
+  </div>
+
+  <div class="bottom-bar bottom-bar--split">
+    <a class="btn btn--secondary" href="{{ url_for('index') }}">Batal</a>
+    <button type="submit" class="btn btn--primary">Simpan</button>
+  </div>
+</form>
+{% endblock %}
